@@ -211,12 +211,34 @@ navLinks.forEach(link => {
       e.preventDefault();
       const targetId = href.substring(1);
       const targetElement = document.getElementById(targetId);
-      if (targetElement) {
+      if (!targetElement) return;
+
+      // Close mobile menu first if open
+      const navbarCollapse = document.querySelector('.navbar-collapse');
+      const isMobile = window.innerWidth <= 991;
+      const menuOpen = navbarCollapse && navbarCollapse.classList.contains('show');
+
+      const doScroll = () => {
         const navbarHeight = navbar ? navbar.offsetHeight : 80;
         window.scrollTo({
           top: targetElement.offsetTop - navbarHeight,
           behavior: 'smooth'
         });
+      };
+
+      if (isMobile && menuOpen) {
+        // Wait for menu to fully close (Bootstrap hidden event) then scroll
+        const onHidden = () => {
+          navbarCollapse.removeEventListener('hidden.bs.collapse', onHidden);
+          // small delay to let body unlock styles settle
+          setTimeout(doScroll, 50);
+        };
+        navbarCollapse.addEventListener('hidden.bs.collapse', onHidden);
+        // Trigger collapse
+        const bsCollapse = bootstrap.Collapse.getInstance(navbarCollapse) || new bootstrap.Collapse(navbarCollapse, { toggle: false });
+        bsCollapse.hide();
+      } else {
+        doScroll();
       }
     }
   });
@@ -319,64 +341,59 @@ if (footerYear) {
 
 // MOBILE MENU SCROLL FIX
 (function() {
-  let scrollPosition = 0;
   const navbarToggler = document.querySelector('.navbar-toggler');
   const navbarCollapse = document.querySelector('.navbar-collapse');
   
   if (!navbarToggler || !navbarCollapse) return;
   
-  function disableBodyScroll() {
-    scrollPosition = window.pageYOffset;
+  let isMenuOpen = false;
+  let savedScrollY = 0;
+
+  function lockScroll() {
+    if (isMenuOpen) return;
+    savedScrollY = window.pageYOffset || document.documentElement.scrollTop;
     document.body.style.overflow = 'hidden';
     document.body.style.position = 'fixed';
-    document.body.style.top = `-${scrollPosition}px`;
+    document.body.style.top = `-${savedScrollY}px`;
+    document.body.style.left = '0';
+    document.body.style.right = '0';
     document.body.style.width = '100%';
-    document.body.style.paddingRight = '0px';
+    isMenuOpen = true;
   }
-  
-  function enableBodyScroll() {
+
+  function unlockScroll(restoreScroll = true) {
+    if (!isMenuOpen) return;
     document.body.style.overflow = '';
     document.body.style.position = '';
     document.body.style.top = '';
+    document.body.style.left = '';
+    document.body.style.right = '';
     document.body.style.width = '';
-    window.scrollTo(0, scrollPosition);
-  }
-  
-  function handleMenuState() {
-    if (navbarCollapse.classList.contains('show')) {
-      disableBodyScroll();
-    } else {
-      enableBodyScroll();
+    isMenuOpen = false;
+    if (restoreScroll) {
+      window.scrollTo({ top: savedScrollY, behavior: 'instant' });
     }
   }
 
-  navbarCollapse.addEventListener('show.bs.collapse', disableBodyScroll);
-  navbarCollapse.addEventListener('hidden.bs.collapse', enableBodyScroll);
-  
-  navbarToggler.addEventListener('click', function() {
-    setTimeout(handleMenuState, 50);
+  navbarCollapse.addEventListener('show.bs.collapse', function () {
+    lockScroll();
   });
 
-  const navLinksAll = document.querySelectorAll('.nav-link');
-  navLinksAll.forEach(link => {
-    link.addEventListener('click', function(e) {
+  navbarCollapse.addEventListener('hidden.bs.collapse', function () {
+    unlockScroll(true);
+  });
+
+  document.querySelectorAll('.nav-link').forEach(function(link) {
+    link.addEventListener('click', function () {
       if (window.innerWidth <= 991 && navbarCollapse.classList.contains('show')) {
-        setTimeout(() => {
-          enableBodyScroll();
-        }, 300);
+        unlockScroll(false);
       }
     });
   });
-  
+
   window.addEventListener('resize', function() {
     if (window.innerWidth > 991) {
-      enableBodyScroll();
-    } else {
-      if (navbarCollapse.classList.contains('show')) {
-        disableBodyScroll();
-      } else {
-        enableBodyScroll();
-      }
+      unlockScroll(false);
     }
   });
 })();
